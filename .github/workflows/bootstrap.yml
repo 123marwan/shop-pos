@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'payload.tar.gz'
+      - 'payload.b64'
+      - '.github/workflows/bootstrap.yml'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -18,18 +20,36 @@ jobs:
       - name: Unpack the project payload
         run: |
           set -e
+          if [ ! -f payload.b64 ]; then
+            echo "No payload.b64 in this commit, nothing to unpack."
+            exit 0
+          fi
+          base64 -d payload.b64 > payload.tar.gz
           tar -xzf payload.tar.gz
-          rm -f payload.tar.gz
+          rm -f payload.b64 payload.tar.gz
           ls -la
           ls -la lib lib/ui .github/workflows
+
+      - name: Fetch the Arabic UI font
+        run: |
+          set -e
+          mkdir -p assets/fonts
+          for f in Almarai-Regular Almarai-Bold Almarai-Light; do
+            curl -sSL -o "assets/fonts/$f.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/almarai/$f.ttf"
+          done
+          ls -l assets/fonts
 
       - name: Commit the project files
         run: |
           git config user.name "shop-pos"
           git config user.email "123marwan@users.noreply.github.com"
           git add -A
-          git commit -m "Add the shop POS desktop app" || echo "nothing to commit"
-          git push
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Add the shop POS desktop app"
+            git push
+          fi
 
   windows:
     needs: extract
