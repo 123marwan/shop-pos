@@ -32,38 +32,56 @@ jobs:
       - name: Build Windows release
         run: flutter build windows --release
 
-      - name: Package the build
+      - name: Read shop name and version
+        id: meta
         shell: pwsh
+        run: |
+          $nameLine = Select-String -Path lib/branding.dart -Pattern "kShopName\s*=\s*'(.+)'" | Select-Object -First 1
+          if (-not $nameLine) { throw 'kShopName not found in lib/branding.dart' }
+          $shopName = $nameLine.Matches[0].Groups[1].Value.Trim()
+          $versionLine = Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$' | Select-Object -First 1
+          $version = $versionLine.Matches[0].Groups[1].Value.Trim().Split('+')[0]
+          Write-Host "shop name: $shopName / version: v$version"
+          "name=$shopName" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+
+      - name: Package the build
+        id: package
+        shell: pwsh
+        env:
+          SHOP_NAME: ${{ steps.meta.outputs.name }}
         run: |
           $release = Get-ChildItem -Path build\windows -Recurse -Directory -Filter Release |
             Where-Object { $_.FullName -like '*\runner\Release' } | Select-Object -First 1
           if (-not $release) { throw 'Could not find the runner Release folder' }
           Write-Host "Packaging $($release.FullName)"
-          $zip = Join-Path $env:GITHUB_WORKSPACE 'shop-pos-windows-x64.zip'
-          Compress-Archive -Path (Join-Path $release.FullName '*') -DestinationPath $zip -Force
+          $stage = Join-Path $env:GITHUB_WORKSPACE 'dist'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item -Path (Join-Path $release.FullName '*') -Destination $stage -Recurse -Force
+          $exe = Join-Path $stage 'shop_pos.exe'
+          if (-not (Test-Path $exe)) { throw 'shop_pos.exe not found in the build output' }
+          Rename-Item -Path $exe -NewName "$env:SHOP_NAME.exe"
+          $zipName = "$env:SHOP_NAME-windows.zip"
+          $zip = Join-Path $env:GITHUB_WORKSPACE $zipName
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          Get-ChildItem -Path $stage | Select-Object Name
           Get-Item $zip | Format-List Name, Length
+          "zip=$zipName" >> $env:GITHUB_OUTPUT
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: shop-pos-windows-x64
-          path: shop-pos-windows-x64.zip
-
-      - name: Read version
-        id: version
-        shell: pwsh
-        run: |
-          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*(.+)$' | Select-Object -First 1
-          $version = $line.Matches[0].Groups[1].Value.Trim().Split('+')[0]
-          "tag=v$version" >> $env:GITHUB_OUTPUT
+          name: ${{ steps.meta.outputs.name }}-windows
+          path: ${{ steps.package.outputs.zip }}
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Shop POS ${{ steps.version.outputs.tag }}
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.name }} ${{ steps.meta.outputs.tag }}
           body: |
-            نسخة ويندوز (64-bit) من برنامج المحل.
+            نسخة ويندوز (64-bit) من برنامج ${{ steps.meta.outputs.name }}.
 
-            للتشغيل: فك ضغط الملف، وبعدين افتح `shop_pos.exe`.
-          files: shop-pos-windows-x64.zip
+            للتشغيل: فك ضغط الملف، وبعدين افتح `${{ steps.meta.outputs.name }}.exe`.
+          files: ${{ steps.package.outputs.zip }}
