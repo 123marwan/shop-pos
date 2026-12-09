@@ -1,8 +1,12 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../data/shop_store.dart';
 import '../models/product.dart';
 import '../util/format.dart';
+import 'common.dart';
 
 const List<String> kSuggestedCategories = <String>['بيض', 'عسل', 'زبدة'];
 const List<String> kSuggestedUnits = <String>['كيلو', 'علبة', 'كرتونة', 'برطمان', 'دستة'];
@@ -35,6 +39,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   late final TextEditingController _unitController;
   late final TextEditingController _priceController;
   late final TextEditingController _quantityController;
+  File? _pickedImage;
   bool _saving = false;
 
   bool get _isEditing => widget.product != null;
@@ -64,15 +69,26 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     super.dispose();
   }
 
+  Future<void> _pickImage() async {
+    const XTypeGroup images = XTypeGroup(
+      label: 'صور',
+      extensions: <String>['jpg', 'jpeg', 'png', 'webp', 'bmp'],
+    );
+    final XFile? picked = await openFile(acceptedTypeGroups: <XTypeGroup>[images]);
+    if (picked == null) return;
+    setState(() => _pickedImage = File(picked.path));
+  }
+
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _saving = true);
-    final double price = parseNumber(_priceController.text) ?? 0;
-    final double quantity = parseNumber(_quantityController.text) ?? 0;
+    final double price = roundMoney(parseNumber(_priceController.text) ?? 0);
+    final double quantity = roundQuantity(parseNumber(_quantityController.text) ?? 0);
     try {
       final Product? existing = widget.product;
+      late final Product saved;
       if (existing == null) {
-        await widget.store.addProduct(
+        saved = await widget.store.addProduct(
           name: _nameController.text,
           category: _categoryController.text,
           unit: _unitController.text,
@@ -88,6 +104,11 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
           price: price,
           quantity: quantity,
         );
+        saved = existing;
+      }
+      final File? image = _pickedImage;
+      if (image != null) {
+        await widget.store.setProductImage(saved, image);
       }
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -107,10 +128,13 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
       ...widget.store.categories,
       ...kSuggestedCategories,
     }.toList();
+    final Product? product = widget.product;
+    final File? preview =
+        _pickedImage ?? (product == null ? null : widget.store.imageFileSync(product));
     return AlertDialog(
       title: Text(_isEditing ? 'تعديل صنف' : 'صنف جديد'),
       content: SizedBox(
-        width: 460,
+        width: 520,
         child: SingleChildScrollView(
           child: Form(
             key: _formKey,
@@ -118,6 +142,37 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    ProductThumb(file: preview, size: 64, radius: 12),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(
+                            'صورة الصنف',
+                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'اختيارية. بتظهر في قائمة الأصناف وعلى شبكة البيع.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : _pickImage,
+                      icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      label: Text(preview == null ? 'اختيار صورة' : 'تغيير الصورة'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
                 TextFormField(
                   controller: _nameController,
                   autofocus: true,
@@ -134,46 +189,54 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                   controller: _categoryController,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
-                    labelText: 'النوع',
+                    labelText: 'نوع الصنف',
                     hintText: 'مثال: بيض، عسل، زبدة',
                   ),
                   validator: (String? value) =>
                       (value == null || value.trim().isEmpty) ? 'اكتب نوع الصنف' : null,
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    for (final String category in categories)
-                      ActionChip(
-                        label: Text(category),
-                        onPressed: () => setState(() => _categoryController.text = category),
-                      ),
-                  ],
+                AnimatedBuilder(
+                  animation: _categoryController,
+                  builder: (BuildContext context, Widget? child) => Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final String category in categories)
+                        _ChoiceTile(
+                          label: category,
+                          selected: _categoryController.text.trim() == category,
+                          onTap: () => setState(() => _categoryController.text = category),
+                        ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _unitController,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
-                    labelText: 'الوحدة',
+                    labelText: 'وحدة البيع',
                     hintText: 'كيلو / علبة / كرتونة',
                   ),
                   validator: (String? value) =>
                       (value == null || value.trim().isEmpty) ? 'اكتب الوحدة' : null,
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    for (final String unit in kSuggestedUnits)
-                      ActionChip(
-                        label: Text(unit),
-                        onPressed: () => setState(() => _unitController.text = unit),
-                      ),
-                  ],
+                AnimatedBuilder(
+                  animation: _unitController,
+                  builder: (BuildContext context, Widget? child) => Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final String unit in kSuggestedUnits)
+                        _ChoiceTile(
+                          label: unit,
+                          selected: _unitController.text.trim() == unit,
+                          onTap: () => setState(() => _unitController.text = unit),
+                        ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -184,7 +247,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                         controller: _priceController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: InputDecoration(
-                          labelText: 'السعر ($kCurrencySuffix)',
+                          labelText: 'سعر الوحدة ($kCurrencySuffix)',
                           hintText: '0.00',
                         ),
                         validator: (String? value) {
@@ -201,7 +264,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                         controller: _quantityController,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         decoration: const InputDecoration(
-                          labelText: 'الكمية المتاحة',
+                          labelText: 'المتوفر في المخزن',
                           hintText: '0',
                         ),
                         onFieldSubmitted: (_) => _save(),
@@ -218,9 +281,24 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  'الكمية اختيارية وتنقص تلقائياً مع كل عملية بيع.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Icon(
+                      Icons.info_outline,
+                      size: 15,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'المتوفر في المخزن = عدد الوحدات اللي عندك دلوقتي. بيقل تلقائياً مع كل عملية بيع.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -237,6 +315,64 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
           child: Text(_saving ? 'جارٍ الحفظ...' : 'حفظ'),
         ),
       ],
+    );
+  }
+}
+
+/// زر اختيار واضح: المختار بلون العلامة ونص أبيض وعلامة صح، وغير المختار بحد رمادي ونص باهت.
+class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color background = selected ? theme.colorScheme.primary : theme.colorScheme.surface;
+    final Color foreground =
+        selected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant;
+    return Material(
+      color: background,
+      elevation: selected ? 2 : 0,
+      shadowColor: theme.colorScheme.primary.withValues(alpha: 0.45),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: selected ? theme.colorScheme.primary : theme.colorScheme.outline,
+          width: selected ? 2 : 1,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        focusColor: theme.colorScheme.primary.withValues(alpha: 0.10),
+        hoverColor: theme.colorScheme.primary.withValues(alpha: 0.06),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (selected) ...<Widget>[
+                Icon(Icons.check_circle, size: 16, color: foreground),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: foreground,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

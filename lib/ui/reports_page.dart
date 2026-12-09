@@ -5,28 +5,61 @@ import '../models/sale.dart';
 import '../util/format.dart';
 import 'common.dart';
 
-class ReportsPage extends StatefulWidget {
-  const ReportsPage({super.key, required this.store});
-
-  final ShopStore store;
-
-  @override
-  State<ReportsPage> createState() => _ReportsPageState();
-}
-
-class _ProductTotal {
+class _Totals {
   double quantity = 0;
   double amount = 0;
+  int invoices = 0;
   String unit = '';
 }
 
 class _ReportsPageState extends State<ReportsPage> {
-  DateTime _day = startOfDay(DateTime.now());
+  DateTime _from = startOfDay(DateTime.now());
+  DateTime _to = startOfDay(DateTime.now());
+  String _preset = 'اليوم';
 
-  bool get _isToday => isSameDay(_day, DateTime.now());
+  void _applyPreset(String preset) {
+    final DateTime today = startOfDay(DateTime.now());
+    setState(() {
+      _preset = preset;
+      _to = today;
+      switch (preset) {
+        case 'اليوم':
+          _from = today;
+        case 'آخر ٧ أيام':
+          _from = today.subtract(const Duration(days: 6));
+        case 'آخر ٣٠ يوم':
+          _from = today.subtract(const Duration(days: 29));
+        default:
+          break;
+      }
+    });
+  }
 
-  void _shiftDay(int days) {
-    setState(() => _day = startOfDay(_day.add(Duration(days: days))));
+  Future<void> _pickDate({required bool isFrom}) async {
+    final DateTime today = startOfDay(DateTime.now());
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: isFrom ? _from : _to,
+      firstDate: DateTime(2020),
+      lastDate: today,
+      locale: const Locale('ar', 'EG'),
+    );
+    if (picked == null) return;
+    setState(() {
+      _preset = 'مخصص';
+      if (isFrom) {
+        _from = startOfDay(picked);
+        if (_to.isBefore(_from)) _to = _from;
+      } else {
+        _to = startOfDay(picked);
+        if (_to.isBefore(_from)) _from = _to;
+      }
+    });
+  }
+
+  String get _rangeLabel {
+    if (isSameDay(_from, _to)) return formatFullDate(_from);
+    return '${formatShortDate(_from)} - ${formatShortDate(_to)} ${_to.year}';
   }
 
   @override
@@ -34,57 +67,81 @@ class _ReportsPageState extends State<ReportsPage> {
     return ListenableBuilder(
       listenable: widget.store,
       builder: (BuildContext context, Widget? child) {
-        final List<Sale> daySales = widget.store.salesOn(_day);
-        final double dayTotal = daySales.fold<double>(0, (double sum, Sale sale) => sum + sale.total);
-        final double dayItems = daySales.fold<double>(0, (double sum, Sale sale) => sum + sale.itemCount);
-        final Map<String, _ProductTotal> perProduct = <String, _ProductTotal>{};
-        for (final Sale sale in daySales) {
+        final ThemeData theme = Theme.of(context);
+        final DateTime rangeEnd = _to.add(const Duration(days: 1));
+        final List<Sale> sales = widget.store.sales
+            .where((Sale sale) =>
+                !sale.createdAt.isBefore(_from) && sale.createdAt.isBefore(rangeEnd))
+            .toList()
+          ..sort((Sale a, Sale b) => b.createdAt.compareTo(a.createdAt));
+
+        double total = 0;
+        double units = 0;
+        final Map<String, _Totals> byProduct = <String, _Totals>{};
+        final Map<String, _Totals> byCategory = <String, _Totals>{};
+        final Map<DateTime, _Totals> byDay = <DateTime, _Totals>{};
+
+        for (final Sale sale in sales) {
+          total += sale.total;
+          units += sale.itemCount;
+          final DateTime day = startOfDay(sale.createdAt);
+          final _Totals dayTotals = byDay.putIfAbsent(day, () => _Totals());
+          dayTotals.amount += sale.total;
+          dayTotals.invoices += 1;
           for (final SaleLine line in sale.lines) {
-            final _ProductTotal total = perProduct.putIfAbsent(line.productName, () => _ProductTotal());
-            total.quantity += line.quantity;
-            total.amount += line.total;
-            total.unit = line.unit;
+            final _Totals product = byProduct.putIfAbsent(line.productName, () => _Totals());
+            product.quantity += line.quantity;
+            product.amount += line.total;
+            product.unit = line.unit;
+            final String category = line.category.trim().isEmpty ? 'بدون نوع' : line.category.trim();
+            final _Totals type = byCategory.putIfAbsent(category, () => _Totals());
+            type.quantity += line.quantity;
+            type.amount += line.total;
+            type.unit = line.unit;
           }
         }
-        final List<MapEntry<String, _ProductTotal>> productRows = perProduct.entries.toList()
-          ..sort((MapEntry<String, _ProductTotal> a, MapEntry<String, _ProductTotal> b) =>
+
+        final List<MapEntry<String, _Totals>> productRows = byProduct.entries.toList()
+          ..sort((MapEntry<String, _Totals> a, MapEntry<String, _Totals> b) =>
               b.value.amount.compareTo(a.value.amount));
+        final List<MapEntry<String, _Totals>> categoryRows = byCategory.entries.toList()
+          ..sort((MapEntry<String, _Totals> a, MapEntry<String, _Totals> b) =>
+              b.value.amount.compareTo(a.value.amount));
+        final List<MapEntry<DateTime, _Totals>> dayRows = byDay.entries.toList()
+          ..sort((MapEntry<DateTime, _Totals> a, MapEntry<DateTime, _Totals> b) =>
+              b.key.compareTo(a.key));
 
         return Column(
           children: <Widget>[
             PageHeader(
               title: 'التقارير',
-              subtitle: formatFullDate(_day),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  IconButton(
-                    tooltip: 'اليوم السابق',
-                    onPressed: () => _shiftDay(-1),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                  TextButton(
-                    onPressed: _isToday ? null : () => setState(() => _day = startOfDay(DateTime.now())),
-                    child: const Text('اليوم'),
-                  ),
-                  IconButton(
-                    tooltip: 'اليوم التالي',
-                    onPressed: _isToday ? null : () => _shiftDay(1),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                ],
+              subtitle: _rangeLabel,
+              trailing: Text(
+                '${sales.length} فاتورة في الفترة',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                 children: <Widget>[
+                  _RangeBar(
+                    preset: _preset,
+                    from: _from,
+                    to: _to,
+                    onPreset: _applyPreset,
+                    onPickFrom: () => _pickDate(isFrom: true),
+                    onPickTo: () => _pickDate(isFrom: false),
+                  ),
+                  const SizedBox(height: 16),
                   Row(
                     children: <Widget>[
                       Expanded(
                         child: StatCard(
-                          label: 'إجمالي مبيعات اليوم',
-                          value: formatMoney(dayTotal),
+                          label: 'إجمالي المبيعات',
+                          value: formatMoney(total),
                           icon: Icons.payments_outlined,
                           highlight: true,
                         ),
@@ -93,15 +150,15 @@ class _ReportsPageState extends State<ReportsPage> {
                       Expanded(
                         child: StatCard(
                           label: 'عدد الفواتير',
-                          value: '${daySales.length}',
+                          value: '${sales.length}',
                           icon: Icons.receipt_long_outlined,
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: StatCard(
-                          label: 'عدد الوحدات المباعة',
-                          value: formatQuantity(dayItems),
+                          label: 'الوحدات المباعة',
+                          value: formatQuantity(units),
                           icon: Icons.scale_outlined,
                         ),
                       ),
@@ -109,7 +166,7 @@ class _ReportsPageState extends State<ReportsPage> {
                       Expanded(
                         child: StatCard(
                           label: 'متوسط الفاتورة',
-                          value: formatMoney(daySales.isEmpty ? 0 : dayTotal / daySales.length),
+                          value: formatMoney(sales.isEmpty ? 0 : total / sales.length),
                           icon: Icons.trending_up,
                         ),
                       ),
@@ -117,88 +174,74 @@ class _ReportsPageState extends State<ReportsPage> {
                   ),
                   const SizedBox(height: 16),
                   SectionCard(
-                    title: 'مبيعات آخر 7 أيام',
-                    child: _WeeklyBars(store: widget.store, selectedDay: _day),
-                  ),
-                  const SizedBox(height: 16),
-                  SectionCard(
-                    title: 'تفاصيل اليوم حسب الصنف',
-                    child: productRows.isEmpty
-                        ? Text(
-                            'لا توجد مبيعات مسجلة في هذا اليوم.',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                          )
+                    title: 'الإجمالي حسب اليوم',
+                    child: dayRows.isEmpty
+                        ? _emptyLine(context, 'مفيش مبيعات في الفترة دي.')
                         : Column(
                             children: <Widget>[
-                              for (final MapEntry<String, _ProductTotal> row in productRows)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 6),
-                                  child: Row(
-                                    children: <Widget>[
-                                      Expanded(
-                                        child: Text(
-                                          row.key,
-                                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width: 120,
-                                        child: Text(
-                                          '${formatQuantity(row.value.quantity)} ${row.value.unit}',
-                                          textAlign: TextAlign.end,
-                                          style: Theme.of(context).textTheme.bodySmall,
-                                        ),
-                                      ),
-                                      SizedBox(
-                                        width: 120,
-                                        child: Text(
-                                          formatMoney(row.value.amount),
-                                          textAlign: TextAlign.end,
-                                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                              for (final MapEntry<DateTime, _Totals> row in dayRows)
+                                _ReportRow(
+                                  label: formatFullDate(row.key),
+                                  middle: '${row.value.invoices} فاتورة',
+                                  amount: formatMoney(row.value.amount),
                                 ),
                             ],
                           ),
                   ),
                   const SizedBox(height: 16),
                   SectionCard(
-                    title: 'فواتير اليوم',
-                    child: daySales.isEmpty
-                        ? Text(
-                            'لسه مفيش فواتير في اليوم ده.',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                          )
+                    title: 'الإجمالي حسب النوع',
+                    child: categoryRows.isEmpty
+                        ? _emptyLine(context, 'مفيش مبيعات في الفترة دي.')
                         : Column(
                             children: <Widget>[
-                              for (final Sale sale in daySales) _SaleTile(sale: sale),
+                              for (final MapEntry<String, _Totals> row in categoryRows)
+                                _ReportRow(
+                                  label: row.key,
+                                  middle: formatQuantity(row.value.quantity),
+                                  amount: formatMoney(row.value.amount),
+                                ),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: 16),
+                  SectionCard(
+                    title: 'الإجمالي حسب الصنف',
+                    child: productRows.isEmpty
+                        ? _emptyLine(context, 'مفيش مبيعات في الفترة دي.')
+                        : Column(
+                            children: <Widget>[
+                              for (final MapEntry<String, _Totals> row in productRows)
+                                _ReportRow(
+                                  label: row.key,
+                                  middle:
+                                      '${formatQuantity(row.value.quantity)} ${row.value.unit}',
+                                  amount: formatMoney(row.value.amount),
+                                ),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: 16),
+                  SectionCard(
+                    title: 'الفواتير',
+                    child: sales.isEmpty
+                        ? _emptyLine(context, 'مفيش فواتير في الفترة دي.')
+                        : Column(
+                            children: <Widget>[
+                              for (final Sale sale in sales.take(200)) _SaleTile(sale: sale),
                             ],
                           ),
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: <Widget>[
-                      Icon(
-                        Icons.lock_outline,
-                        size: 14,
-                        color: Theme.of(context).colorScheme.outline,
-                      ),
+                      Icon(Icons.lock_outline, size: 14, color: theme.colorScheme.outline),
                       const SizedBox(width: 6),
                       Text(
                         'سجل المبيعات محفوظ على الجهاز ومفيش طريقة لحذفه من البرنامج.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context).colorScheme.outline,
-                            ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.outline,
+                        ),
                       ),
                     ],
                   ),
@@ -210,68 +253,127 @@ class _ReportsPageState extends State<ReportsPage> {
       },
     );
   }
+
+  Widget _emptyLine(BuildContext context, String text) => Text(
+        text,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+      );
 }
 
-class _WeeklyBars extends StatelessWidget {
-  const _WeeklyBars({required this.store, required this.selectedDay});
+class ReportsPage extends StatefulWidget {
+  const ReportsPage({super.key, required this.store});
 
   final ShopStore store;
-  final DateTime selectedDay;
+
+  @override
+  State<ReportsPage> createState() => _ReportsPageState();
+}
+
+class _RangeBar extends StatelessWidget {
+  const _RangeBar({
+    required this.preset,
+    required this.from,
+    required this.to,
+    required this.onPreset,
+    required this.onPickFrom,
+    required this.onPickTo,
+  });
+
+  final String preset;
+  final DateTime from;
+  final DateTime to;
+  final ValueChanged<String> onPreset;
+  final VoidCallback onPickFrom;
+  final VoidCallback onPickTo;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final DateTime today = startOfDay(DateTime.now());
-    final List<DateTime> days = <DateTime>[
-      for (int i = 6; i >= 0; i--) today.subtract(Duration(days: i)),
-    ];
-    final List<double> totals = <double>[
-      for (final DateTime day in days) store.totalOn(day),
-    ];
-    final double maxTotal = totals.fold<double>(0, (double best, double value) => value > best ? value : best);
-    return SizedBox(
-      height: 160,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+    const List<String> presets = <String>['اليوم', 'آخر ٧ أيام', 'آخر ٣٠ يوم', 'مخصص'];
+    return SectionCard(
+      title: 'الفترة',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          for (int i = 0; i < days.length; i++)
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: <Widget>[
-                    Text(
-                      totals[i] == 0 ? '-' : formatQuantity(totals[i]),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Container(
-                      height: maxTotal == 0 ? 6 : (totals[i] / maxTotal) * 96 + 6,
-                      decoration: BoxDecoration(
-                        color: isSameDay(days[i], selectedDay)
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.primary.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      formatShortDate(days[i]),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: isSameDay(days[i], selectedDay)
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final String option in presets)
+                ChoiceChip(
+                  label: Text(option),
+                  selected: preset == option,
+                  onSelected: (_) => onPreset(option),
+                  showCheckmark: false,
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onPickFrom,
+                  icon: const Icon(Icons.event_outlined, size: 18),
+                  label: Text('من: ${formatFullDate(from)}', textAlign: TextAlign.start),
                 ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onPickTo,
+                  icon: const Icon(Icons.event_available_outlined, size: 18),
+                  label: Text('إلى: ${formatFullDate(to)}', textAlign: TextAlign.start),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'اختار الفترة اللي عايز تشوف مبيعاتها، أو دوس على التاريخين لتغييرهم.',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportRow extends StatelessWidget {
+  const _ReportRow({required this.label, required this.middle, required this.amount});
+
+  final String label;
+  final String middle;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
+          ),
+          Text(
+            middle,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(width: 18),
+          SizedBox(
+            width: 110,
+            child: Text(
+              amount,
+              textAlign: TextAlign.left,
+              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );
@@ -291,55 +393,35 @@ class _SaleTile extends StatelessWidget {
       child: Theme(
         data: theme.copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        childrenPadding: const EdgeInsets.only(bottom: 8),
-        leading: Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(Icons.receipt_outlined, size: 18, color: theme.colorScheme.primary),
-        ),
+          tilePadding: EdgeInsets.zero,
         title: Text(
-          'فاتورة ${formatTime(sale.createdAt)}',
-          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+          formatMoney(sale.total),
+          style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
         ),
         subtitle: Text(
-          '${sale.lines.length} صنف • ${formatQuantity(sale.itemCount)} وحدة',
+          '${formatDateTime(sale.createdAt)} · ${formatQuantity(sale.itemCount)} وحدة',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-        ),
-        trailing: Text(
-          formatMoney(sale.total),
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: theme.colorScheme.primary,
-          ),
         ),
         children: <Widget>[
           for (final SaleLine line in sale.lines)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+              padding: const EdgeInsets.only(bottom: 6),
               child: Row(
                 children: <Widget>[
-                  Expanded(child: Text(line.productName, style: theme.textTheme.bodySmall)),
-                  SizedBox(
-                    width: 110,
-                    child: Text(
-                      '${formatQuantity(line.quantity)} ${line.unit} × ${formatMoney(line.unitPrice)}',
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                  Expanded(child: Text('${line.productName} (${line.category})')),
+                  Text(
+                    '${formatQuantity(line.quantity)} ${line.unit} × ${formatMoney(line.unitPrice)}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(width: 18),
                   SizedBox(
                     width: 100,
                     child: Text(
                       formatMoney(line.total),
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+                      textAlign: TextAlign.left,
+                      style: theme.textTheme.bodyMedium,
                     ),
                   ),
                 ],

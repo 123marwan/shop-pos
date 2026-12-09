@@ -47,18 +47,11 @@ class _SalesPageState extends State<SalesPage> {
     setState(() {
       for (final SaleDraftLine line in _cart) {
         if (line.product.id == product.id) {
-          line.quantity += 1;
+          line.quantity = line.quantity + 1;
           return;
         }
       }
       _cart.add(SaleDraftLine(product: product));
-    });
-  }
-
-  void _changeQuantity(SaleDraftLine line, double delta) {
-    setState(() {
-      line.quantity += delta;
-      if (line.quantity <= 0) _cart.remove(line);
     });
   }
 
@@ -85,7 +78,7 @@ class _SalesPageState extends State<SalesPage> {
             if (overStock.isNotEmpty) ...<Widget>[
               const SizedBox(height: 12),
               Text(
-                'تنبيه: الكمية المتاحة أقل من المطلوب في: ${overStock.map((SaleDraftLine l) => l.product.name).join('، ')}',
+                'تنبيه: الكمية في المخزن أقل من المطلوب في: ${overStock.map((SaleDraftLine l) => l.product.name).join('، ')}. بعد إتمام البيع هتكون الكمية صفر.',
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
@@ -263,58 +256,11 @@ class _SalesPageState extends State<SalesPage> {
   }
 
   Widget _buildCartLine(BuildContext context, SaleDraftLine line) {
-    final ThemeData theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Text(
-                  line.product.name,
-                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${formatMoney(line.product.price)} / ${line.product.unit}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _StepperButton(
-            icon: Icons.remove,
-            onPressed: () => _changeQuantity(line, -1),
-            tooltip: 'تقليل',
-          ),
-          SizedBox(
-            width: 36,
-            child: Text(
-              formatQuantity(line.quantity),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          _StepperButton(
-            icon: Icons.add,
-            onPressed: () => _changeQuantity(line, 1),
-            tooltip: 'زيادة',
-          ),
-          SizedBox(
-            width: 84,
-            child: Text(
-              formatMoney(line.total),
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
+    return _CartLineTile(
+      key: ValueKey<String>(line.product.id),
+      line: line,
+      onRemove: () => setState(() => _cart.remove(line)),
+      onChanged: () => setState(() {}),
     );
   }
 
@@ -420,20 +366,33 @@ class _SalesPageState extends State<SalesPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Column(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    product.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                  ProductThumb(
+                    file: widget.store.imageFileSync(product),
+                    size: 36,
+                    radius: 8,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    product.category,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          product.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          product.category,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -461,6 +420,236 @@ class _SalesPageState extends State<SalesPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// سطر في الفاتورة: يبيع بالكمية (نص كيلو) أو بالمبلغ (٢٠ جنيه).
+class _CartLineTile extends StatefulWidget {
+  const _CartLineTile({
+    super.key,
+    required this.line,
+    required this.onRemove,
+    required this.onChanged,
+  });
+
+  final SaleDraftLine line;
+  final VoidCallback onRemove;
+  final VoidCallback onChanged;
+
+  @override
+  State<_CartLineTile> createState() => _CartLineTileState();
+}
+
+class _CartLineTileState extends State<_CartLineTile> {
+  late final TextEditingController _controller =
+      TextEditingController(text: formatQuantity(widget.line.quantity));
+  late final FocusNode _focusNode = FocusNode();
+  bool _byAmount = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(() {
+      if (!_focusNode.hasFocus) _commit();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _syncText() {
+    _controller.text = formatQuantity(_byAmount ? widget.line.total : widget.line.quantity);
+  }
+
+  void _commit() {
+    final double? parsed = parseNumber(_controller.text);
+    if (parsed == null) {
+      _syncText();
+      return;
+    }
+    if (parsed <= 0) {
+      widget.onRemove();
+      return;
+    }
+    setState(() {
+      if (_byAmount) {
+        widget.line.amount = parsed;
+      } else {
+        widget.line.quantity = parsed;
+      }
+      _syncText();
+    });
+    widget.onChanged();
+  }
+
+  void _step(double delta) {
+    if (_byAmount) {
+      widget.line.amount = widget.line.total + delta;
+      if ((widget.line.amount ?? 0) <= 0) {
+        widget.onRemove();
+        return;
+      }
+    } else {
+      widget.line.quantity = widget.line.quantity + delta;
+      if (widget.line.quantity <= 0) {
+        widget.onRemove();
+        return;
+      }
+    }
+    setState(_syncText);
+    widget.onChanged();
+  }
+
+  void _setMode(bool byAmount) {
+    if (byAmount && widget.line.product.price <= 0) return;
+    setState(() {
+      _byAmount = byAmount;
+      widget.line.amount = byAmount ? widget.line.total : null;
+      _syncText();
+    });
+    widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final SaleDraftLine line = widget.line;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      line.product.name,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${formatMoney(line.product.price)} / ${line.product.unit}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                formatMoney(line.total),
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: <Widget>[
+              _SaleModeToggle(byAmount: _byAmount, onChanged: _setMode),
+              const SizedBox(width: 6),
+              _StepperButton(
+                icon: Icons.remove,
+                onPressed: () => _step(-1),
+                tooltip: 'تقليل',
+              ),
+              SizedBox(
+                width: 78,
+                child: TextField(
+                  key: const Key('cart-quantity'),
+                  controller: _controller,
+                  focusNode: _focusNode,
+                  textAlign: TextAlign.center,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                    border: const OutlineInputBorder(),
+                    suffixText: _byAmount ? kCurrencySuffix : line.product.unit,
+                    suffixStyle: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onSubmitted: (_) => _commit(),
+                ),
+              ),
+              _StepperButton(
+                icon: Icons.add,
+                onPressed: () => _step(1),
+                tooltip: 'زيادة',
+              ),
+            ],
+          ),
+          if (_byAmount)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, right: 4),
+              child: Text(
+                '= ${formatQuantity(line.quantity)} ${line.product.unit} بـ ${formatMoney(line.total)}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// اختيار سريع بين البيع بالكمية والبيع بالمبلغ.
+class _SaleModeToggle extends StatelessWidget {
+  const _SaleModeToggle({required this.byAmount, required this.onChanged});
+
+  final bool byAmount;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    Widget option(String label, bool value) {
+      final bool selected = byAmount == value;
+      return InkWell(
+        onTap: () => onChanged(value),
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? theme.colorScheme.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? theme.colorScheme.onPrimary : theme.colorScheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[option('كمية', false), option('مبلغ', true)],
       ),
     );
   }

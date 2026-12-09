@@ -62,3 +62,11 @@ double? parseNumber(String raw) {
   text = text.replaceAll(',', '').replaceAll('٫', '.').replaceAll(' ', '');
   return double.tryParse(text);
 }
+
+String formatDateTime(DateTime date) => '${formatFullDate(date)} · ${formatTime(date)}';
+
+/// يقرّب الكمية لرقمين عشريين علشان الحساب يفضل نضيف (0.5 و 0.25 مش 0.4999999).
+double roundQuantity(double value) => (value * 100).roundToDouble() / 100;
+
+/// يقرّب الفلوس لرقمين عشريين.
+double roundMoney(double value) => (value * 100).roundToDouble() / 100;

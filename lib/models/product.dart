@@ -20,6 +20,7 @@ class Product {
     required this.unit,
     required this.price,
     required this.quantity,
+    this.imageFileName,
     DateTime? createdAt,
     DateTime? updatedAt,
   })  : createdAt = createdAt ?? DateTime.now(),
@@ -31,6 +32,7 @@ class Product {
   String unit;
   double price;
   double quantity;
+  String? imageFileName;
   final DateTime createdAt;
   DateTime updatedAt;
 
@@ -48,6 +50,7 @@ class Product {
         'unit': unit,
         'price': price,
         'quantity': quantity,
+        'imageFileName': imageFileName,
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
       };
@@ -59,6 +62,9 @@ class Product {
         unit: _asString(json['unit']),
         price: _asDouble(json['price']),
         quantity: _asDouble(json['quantity']),
+        imageFileName: (json['imageFileName'] == null || json['imageFileName'].toString().isEmpty)
+            ? null
+            : json['imageFileName'].toString(),
         createdAt: _asDate(json['createdAt']),
         updatedAt: _asDate(json['updatedAt']),
       );

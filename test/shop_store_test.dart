@@ -101,4 +101,61 @@ void main() {
     expect(updated.price, 420);
     expect(updated.quantity, 8);
   });
+
+  test('sells part of a unit and keeps the stock exact', () async {
+    final ShopStore store = ShopStore(directory: directory);
+    await store.load();
+    final Product honey = await store.addProduct(
+      name: 'عسل سدر',
+      category: 'عسل',
+      unit: 'كيلو',
+      price: 60,
+      quantity: 5,
+    );
+
+    final Sale half = await store.recordSale(
+      <SaleDraftLine>[SaleDraftLine(product: honey, quantity: 0.5)],
+    );
+    expect(half.lines.single.quantity, 0.5);
+    expect(half.total, 30);
+    expect(store.products.single.quantity, 4.5);
+
+    await store.recordSale(<SaleDraftLine>[SaleDraftLine(product: honey, quantity: 0.25)]);
+    expect(store.products.single.quantity, 4.25);
+
+    // الرقم بيتخزن نضيف من غير كسور غريبة (4.25 مش 4.249999)
+    final ShopStore reloaded = ShopStore(directory: directory);
+    await reloaded.load();
+    expect(reloaded.products.single.quantity, 4.25);
+  });
+
+  test('sells by amount: 20 pounds at 60 pounds a kilo', () async {
+    final ShopStore store = ShopStore(directory: directory);
+    await store.load();
+    final Product honey = await store.addProduct(
+      name: 'عسل سدر',
+      category: 'عسل',
+      unit: 'كيلو',
+      price: 60,
+      quantity: 5,
+    );
+
+    final SaleDraftLine line = SaleDraftLine(product: honey);
+    line.amount = 20;
+    expect(line.quantity, 0.33);
+    expect(line.total, 20);
+
+    final Sale sale = await store.recordSale(<SaleDraftLine>[line]);
+    expect(sale.lines.single.quantity, 0.33);
+    expect(sale.lines.single.amount, 20);
+    expect(sale.total, 20);
+    expect(store.products.single.quantity, 4.67);
+    expect(store.totalOn(DateTime.now()), 20);
+
+    final ShopStore reloaded = ShopStore(directory: directory);
+    await reloaded.load();
+    expect(reloaded.sales.single.total, 20);
+    expect(reloaded.sales.single.lines.single.quantity, 0.33);
+    expect(reloaded.products.single.quantity, 4.67);
+  });
 }

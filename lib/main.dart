@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'branding.dart';
 import 'data/shop_store.dart';
 import 'ui/app_theme.dart';
 import 'ui/home_shell.dart';
@@ -20,7 +21,7 @@ class ShopApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'برنامج المحل',
+      title: kShopName,
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       locale: const Locale('ar', 'EG'),

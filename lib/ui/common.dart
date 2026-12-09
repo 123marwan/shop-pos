@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 class PageHeader extends StatelessWidget {
@@ -200,6 +202,50 @@ class CategoryBadge extends StatelessWidget {
           color: theme.colorScheme.primary,
           fontWeight: FontWeight.w700,
         ),
+      ),
+    );
+  }
+}
+
+/// صورة الصنف المصغرة، وبديل واضح لو مفيش صورة أو الملف اتمسح.
+class ProductThumb extends StatelessWidget {
+  const ProductThumb({
+    super.key,
+    required this.file,
+    this.size = 40,
+    this.radius = 10,
+  });
+
+  final File? file;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Widget placeholder = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(
+        Icons.image_outlined,
+        size: size * 0.45,
+        color: theme.colorScheme.primary,
+      ),
+    );
+    final File? image = file;
+    if (image == null) return placeholder;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Image.file(
+        image,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (BuildContext context, Object error, StackTrace? stack) => placeholder,
       ),
     );
   }

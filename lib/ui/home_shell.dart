@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../branding.dart';
 import '../data/shop_store.dart';
 import 'products_page.dart';
 import 'reports_page.dart';
@@ -31,21 +32,27 @@ class _HomeShellState extends State<HomeShell> {
             indicatorColor: theme.colorScheme.primary.withValues(alpha: 0.12),
             leading: Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 12),
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  'م',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.onPrimary,
-                    fontWeight: FontWeight.w700,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.asset(
+                      kLogoAsset,
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  Text(
+                    kShopName,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ),
             trailing: Padding(

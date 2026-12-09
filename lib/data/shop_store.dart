@@ -51,6 +51,60 @@ class ShopStore extends ChangeNotifier {
   File _file(Directory directory, String name) =>
       File('${directory.path}${Platform.pathSeparator}$name');
 
+  Future<Directory> _imagesDirectory() async {
+    final Directory base = await _dataDirectory();
+    final Directory images = Directory('${base.path}${Platform.pathSeparator}images');
+    if (!await images.exists()) await images.create(recursive: true);
+    return images;
+  }
+
+  /// ملف صورة الصنف بشكل متزامن للرسم المباشر في الواجهة.
+  File? imageFileSync(Product product) {
+    final String? name = product.imageFileName;
+    final Directory? base = _directory;
+    if (name == null || name.isEmpty || base == null) return null;
+    final File file = File(
+      '${base.path}${Platform.pathSeparator}images${Platform.pathSeparator}$name',
+    );
+    return file.existsSync() ? file : null;
+  }
+
+  /// ملف صورة الصنف على القرص، أو null لو مفيش صورة.
+  Future<File?> productImageFile(Product product) async {
+    final String? name = product.imageFileName;
+    if (name == null || name.isEmpty) return null;
+    final Directory images = await _imagesDirectory();
+    final File file = File('${images.path}${Platform.pathSeparator}$name');
+    return await file.exists() ? file : null;
+  }
+
+  /// ينسخ الصورة المختارة جوه مجلد بيانات البرنامج ويربطها بالصنف.
+  Future<void> setProductImage(Product product, File source) async {
+    final Directory images = await _imagesDirectory();
+    final String extension = _extensionOf(source.path);
+    final String name = '${product.id}$extension';
+    final File target = File('${images.path}${Platform.pathSeparator}$name');
+    await source.copy(target.path);
+    final String? previous = product.imageFileName;
+    product
+      ..imageFileName = name
+      ..updatedAt = DateTime.now();
+    if (previous != null && previous.isNotEmpty && previous != name) {
+      final File old = File('${images.path}${Platform.pathSeparator}$previous');
+      if (await old.exists()) await old.delete();
+    }
+    await _saveProducts();
+    notifyListeners();
+  }
+
+  String _extensionOf(String path) {
+    final int dot = path.lastIndexOf('.');
+    if (dot < 0 || dot == path.length - 1) return '.jpg';
+    final String extension = path.substring(dot).toLowerCase();
+    const List<String> allowed = <String>['.jpg', '.jpeg', '.png', '.webp', '.bmp'];
+    return allowed.contains(extension) ? extension : '.jpg';
+  }
+
   Future<dynamic> _readJson(File file) async {
     if (!await file.exists()) return null;
     final String raw = await file.readAsString();
@@ -177,6 +231,16 @@ class ShopStore extends ChangeNotifier {
   }
 
   Future<void> deleteProduct(String productId) async {
+    for (final Product product in _products) {
+      if (product.id == productId) {
+        final String? name = product.imageFileName;
+        if (name != null && name.isNotEmpty) {
+          final Directory images = await _imagesDirectory();
+          final File file = File('${images.path}${Platform.pathSeparator}$name');
+          if (await file.exists()) await file.delete();
+        }
+      }
+    }
     _products.removeWhere((Product product) => product.id == productId);
     await _saveProducts();
     notifyListeners();
@@ -195,6 +259,7 @@ class ShopStore extends ChangeNotifier {
           unit: line.product.unit,
           unitPrice: line.product.price,
           quantity: line.quantity,
+          amount: line.amount,
         ),
       );
     }
@@ -206,7 +271,7 @@ class ShopStore extends ChangeNotifier {
     for (final SaleLine line in lines) {
       for (final Product product in _products) {
         if (product.id == line.productId) {
-          final double remaining = product.quantity - line.quantity;
+          final double remaining = roundQuantity(product.quantity - line.quantity);
           product
             ..quantity = remaining < 0 ? 0 : remaining
             ..updatedAt = DateTime.now();

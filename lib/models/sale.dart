@@ -1,3 +1,4 @@
+import '../util/format.dart';
 import 'product.dart';
 
 double _asDouble(Object? value) {
@@ -17,7 +18,8 @@ class SaleLine {
     required this.unit,
     required this.unitPrice,
     required this.quantity,
-  });
+    double? amount,
+  }) : amount = amount ?? roundMoney(unitPrice * quantity);
 
   final String productId;
   final String productName;
@@ -26,7 +28,11 @@ class SaleLine {
   final double unitPrice;
   final double quantity;
 
-  double get total => unitPrice * quantity;
+  /// المبلغ المسجّل للفاتورة. بيكون السعر × الكمية، أو المبلغ اللي كتبه صاحب المحل
+  /// لو باع بالمبلغ (مثلاً 20 جنيه عسل).
+  final double amount;
+
+  double get total => amount;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'productId': productId,
@@ -35,6 +41,7 @@ class SaleLine {
         'unit': unit,
         'unitPrice': unitPrice,
         'quantity': quantity,
+        'amount': amount,
       };
 
   factory SaleLine.fromJson(Map<String, dynamic> json) => SaleLine(
@@ -44,6 +51,7 @@ class SaleLine {
         unit: _asString(json['unit']),
         unitPrice: _asDouble(json['unitPrice']),
         quantity: _asDouble(json['quantity']),
+        amount: json.containsKey('amount') ? _asDouble(json['amount']) : null,
       );
 }
 
@@ -90,10 +98,32 @@ class Sale {
 
 /// سطر في السلة قبل تسجيل البيع.
 class SaleDraftLine {
-  SaleDraftLine({required this.product, this.quantity = 1});
+  SaleDraftLine({required this.product, double quantity = 1})
+      : _quantity = roundQuantity(quantity);
 
   final Product product;
-  double quantity;
+  double _quantity;
+  double? _amount;
 
-  double get total => product.price * quantity;
+  double get quantity => _quantity;
+
+  /// الكمية ممكن تكون كسر من الوحدة (نص كيلو، 15 بيضة من كرتونة)، وبتتقرّب لرقمين عشريين.
+  set quantity(double value) {
+    _amount = null;
+    _quantity = roundQuantity(value);
+  }
+
+  /// لو باع بالمبلغ: المبلغ بيتسجل زي ما هو، والكمية بتتحسب من سعر الوحدة.
+  double? get amount => _amount;
+
+  set amount(double? value) {
+    if (value == null) {
+      _amount = null;
+      return;
+    }
+    _amount = roundMoney(value);
+    if (product.price > 0) _quantity = roundQuantity(_amount! / product.price);
+  }
+
+  double get total => _amount ?? roundMoney(product.price * _quantity);
 }

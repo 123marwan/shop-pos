@@ -219,15 +219,7 @@ class _ProductTile extends StatelessWidget {
         ),
         child: Row(
           children: <Widget>[
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(Icons.inventory_2_outlined, size: 20, color: theme.colorScheme.primary),
-            ),
+            ProductThumb(file: store.imageFileSync(product), size: 44),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -289,7 +281,7 @@ class _QuantityPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
-        isEmpty ? 'خلص' : 'متاح ${formatQuantity(quantity)} $unit',
+        isEmpty ? 'خلص' : 'المخزن: ${formatQuantity(quantity)} $unit',
         style: theme.textTheme.labelMedium?.copyWith(color: color, fontWeight: FontWeight.w700),
       ),
     );
