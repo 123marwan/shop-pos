@@ -15,8 +15,8 @@
 
 ## تشغيل
 
-نزّل ملف `الدار-windows.zip` من صفحة الإصدارات (Releases)، فك الضغط في أي فولدر،
-وشغّل `الدار.exe`.
+نزّل ملف `shop-pos-windows-x64.zip` من صفحة الإصدارات (Releases)، فك الضغط في أي فولدر،
+وشغّل `shop_pos.exe`.
 
 البيانات (الأصناف، المبيعات، صور الأصناف) بتتحفظ في:
 
@@ -36,7 +36,7 @@
 
 البناء بيتم تلقائياً على GitHub Actions (`.github/workflows/build-windows.yml`) مع كل push على
 `main`: تثبيت Flutter، `flutter analyze`، `flutter test`، `flutter build windows --release`،
-ثم رفع `الدار-windows.zip` على الإصدار اللي رقمه في `pubspec.yaml`.
+ثم رفع `shop-pos-windows-x64.zip` على الإصدار اللي رقمه في `pubspec.yaml`.
 
 ## ملاحظة عن ويندوز
 
