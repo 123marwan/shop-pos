@@ -91,4 +91,4 @@ jobs:
             نسخة ويندوز (64-bit) من برنامج ${{ steps.meta.outputs.name }}.
 
             للتشغيل: فك ضغط الملف، وبعدين افتح `${{ steps.meta.outputs.name }}.exe`.
-          files: ${{ steps.package.outputs.zip }}
+          files: al-dar-windows.zip
