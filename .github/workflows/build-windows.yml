@@ -63,7 +63,10 @@ jobs:
           $sourceExe = [System.IO.Path]::Combine($stage, 'shop_pos.exe')
           if (-not [System.IO.File]::Exists($sourceExe)) { throw 'shop_pos.exe not found in the build output' }
           [System.IO.File]::Move($sourceExe, [System.IO.Path]::Combine($stage, "$env:SHOP_NAME.exe"))
-          $zipName = "$env:SHOP_NAME-windows.zip"
+          # GitHub strips non-ASCII characters from release asset names, so the
+          # download file uses an ASCII slug (al-dar) while the exe inside keeps
+          # the Arabic shop name from lib/branding.dart.
+          $zipName = "al-dar-windows.zip"
           $zipPath = [System.IO.Path]::Combine($env:GITHUB_WORKSPACE, $zipName)
           [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false, [System.Text.Encoding]::UTF8)
           if (-not [System.IO.File]::Exists($zipPath)) { throw "zip was not created at $zipPath" }
