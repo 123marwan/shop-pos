@@ -196,6 +196,7 @@ class ShopStore extends ChangeNotifier {
     required String unit,
     required double price,
     required double quantity,
+    bool? wholeUnitsOnly,
   }) async {
     final Product product = Product(
       id: Product.newId(),
@@ -204,6 +205,7 @@ class ShopStore extends ChangeNotifier {
       unit: unit.trim(),
       price: price,
       quantity: quantity,
+      wholeUnitsOnly: wholeUnitsOnly,
     );
     _products.add(product);
     await _saveProducts();
@@ -218,6 +220,7 @@ class ShopStore extends ChangeNotifier {
     required String unit,
     required double price,
     required double quantity,
+    bool? wholeUnitsOnly,
   }) async {
     product
       ..name = name.trim()
@@ -225,6 +228,7 @@ class ShopStore extends ChangeNotifier {
       ..unit = unit.trim()
       ..price = price
       ..quantity = quantity
+      ..wholeUnitsOnly = wholeUnitsOnly ?? product.wholeUnitsOnly
       ..updatedAt = DateTime.now();
     await _saveProducts();
     notifyListeners();

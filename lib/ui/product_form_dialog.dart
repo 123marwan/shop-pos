@@ -41,6 +41,8 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
   late final TextEditingController _quantityController;
   File? _pickedImage;
   bool _saving = false;
+  bool _wholeOnly = false;
+  bool _wholeTouched = false;
 
   bool get _isEditing => widget.product != null;
 
@@ -57,6 +59,15 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
     _quantityController = TextEditingController(
       text: product == null ? '' : formatQuantity(product.quantity),
     );
+    _wholeOnly = product?.wholeUnitsOnly ?? !unitAllowsFractions(_unitController.text);
+    _unitController.addListener(_followUnit);
+  }
+
+  /// لو المستخدم مالمسش الاختيار، بنخمّنه من الوحدة: كيلو/لتر فيها كسور، بيضة/علبة لأ.
+  void _followUnit() {
+    if (_wholeTouched) return;
+    final bool next = !unitAllowsFractions(_unitController.text);
+    if (next != _wholeOnly) setState(() => _wholeOnly = next);
   }
 
   @override
@@ -94,6 +105,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
           unit: _unitController.text,
           price: price,
           quantity: quantity,
+          wholeUnitsOnly: _wholeOnly,
         );
       } else {
         await widget.store.updateProduct(
@@ -103,6 +115,7 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
           unit: _unitController.text,
           price: price,
           quantity: quantity,
+          wholeUnitsOnly: _wholeOnly,
         );
         saved = existing;
       }
@@ -238,7 +251,19 @@ class _ProductFormDialogState extends State<_ProductFormDialog> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
+                SwitchListTile(
+                  key: const Key('whole-units-only'),
+                  value: _wholeOnly,
+                  onChanged: (bool value) => setState(() {
+                    _wholeTouched = true;
+                    _wholeOnly = value;
+                  }),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('يتباع بالقطعة بس'),
+                  subtitle: const Text('الكمية تبقى عدد قطع كامل (3 بيضات مش 3.75)، ومفيش كسور في الفاتورة.'),
+                ),
+                const SizedBox(height: 6),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[

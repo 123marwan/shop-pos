@@ -483,8 +483,14 @@ class _CartLineTileState extends State<_CartLineTile> {
       } else {
         widget.line.quantity = parsed;
       }
-      _syncText();
+      // للأصناف بالقطعة بنسيب المبلغ اللي اتكتب زي ما هو، والسطر اللي تحته
+      // بيوضّح الكام قطعة اتحسبت والباقي كام.
+      if (!(_byAmount && widget.line.product.wholeUnitsOnly)) _syncText();
     });
+    if (widget.line.quantity <= 0) {
+      widget.onRemove();
+      return;
+    }
     widget.onChanged();
   }
 
@@ -514,6 +520,18 @@ class _CartLineTileState extends State<_CartLineTile> {
       _syncText();
     });
     widget.onChanged();
+  }
+
+  /// سطر توضيحي تحت خانة المبلغ: كام قطعة، وبكام، والباقي من المبلغ لو الصنف بالقطعة.
+  String _amountHint(SaleDraftLine line) {
+    final String base =
+        '= ${formatQuantity(line.quantity)} ${line.product.unit} بـ ${formatMoney(line.total)}';
+    final double? requested = line.requestedAmount;
+    if (line.product.wholeUnitsOnly && requested != null) {
+      final double rest = roundMoney(requested - line.total);
+      if (rest > 0.004) return '$base · الباقي ${formatMoney(rest)}';
+    }
+    return base;
   }
 
   @override
@@ -595,7 +613,7 @@ class _CartLineTileState extends State<_CartLineTile> {
             Padding(
               padding: const EdgeInsets.only(top: 4, right: 4),
               child: Text(
-                '= ${formatQuantity(line.quantity)} ${line.product.unit} بـ ${formatMoney(line.total)}',
+                _amountHint(line),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.primary,
                   fontWeight: FontWeight.w700,

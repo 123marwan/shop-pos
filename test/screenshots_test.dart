@@ -80,6 +80,8 @@ void main() {
             name: 'بيض أحمر', category: 'بيض', unit: 'دستة', price: 95, quantity: 12);
         await store.addProduct(
             name: 'سمنة بلدي', category: 'زبدة', unit: 'كيلو', price: 390, quantity: 0);
+        await store.addProduct(
+            name: 'بيض بلدي', category: 'بيض', unit: 'بيضة', price: 4, quantity: 60);
 
         final File source = File('${dir.path}${Platform.pathSeparator}honey.png');
         await source.writeAsBytes(base64Decode(_honeyPng));
@@ -113,7 +115,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 400));
       });
       await tester.pump();
-      await tester.tap(find.text('عسل سدر'));
+      await tester.tap(find.text('زبدة بلدي'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('cart-quantity')), '0.5');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -122,11 +124,27 @@ void main() {
 
       await tester.tap(find.text('مبلغ'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('cart-quantity')), '275');
+      await tester.enterText(find.byKey(const Key('cart-quantity')), '240');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       await expectLater(
           find.byType(MaterialApp), matchesGoldenFile('goldens/01b_sales_amount.png'));
+
+      // صنف بالقطعة: 15 ج.م من البيض بسعر 4 ج.م للبيضة = 3 بيضات والباقي 3 ج.م
+      await tester.runAsync(() async {
+        await tester.pumpWidget(_app(SalesPage(store: store)));
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      });
+      await tester.pump();
+      await tester.tap(find.text('بيض بلدي'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('مبلغ').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('cart-quantity')).last, '15');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await expectLater(
+          find.byType(MaterialApp), matchesGoldenFile('goldens/01c_sales_eggs_amount.png'));
 
       await _shoot(tester, ProductsPage(store: store), '02_products.png');
       await _shoot(tester, ReportsPage(store: store), '03_reports.png');

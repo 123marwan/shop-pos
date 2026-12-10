@@ -70,3 +70,20 @@ double roundQuantity(double value) => (value * 100).roundToDouble() / 100;
 
 /// يقرّب الفلوس لرقمين عشريين.
 double roundMoney(double value) => (value * 100).roundToDouble() / 100;
+
+/// الوحدات اللي بتتباع بالوزن أو بالحجم بس هي اللي بتنفع تتقسم (نص كيلو، ربع لتر).
+/// أي وحدة تانية (بيضة، علبة، كرتونة) بتتباع بالقطعة الكاملة.
+bool unitAllowsFractions(String unit) {
+  final String text = unit.trim();
+  if (text.isEmpty) return false;
+  const List<String> fractionUnits = <String>[
+    'كيلو',
+    'كجم',
+    'كيلوجرام',
+    'جرام',
+    'لتر',
+    'مل',
+    'مليلتر',
+  ];
+  return fractionUnits.any(text.contains);
+}

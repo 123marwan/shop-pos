@@ -99,31 +99,58 @@ class Sale {
 /// سطر في السلة قبل تسجيل البيع.
 class SaleDraftLine {
   SaleDraftLine({required this.product, double quantity = 1})
-      : _quantity = roundQuantity(quantity);
+      : _quantity = _fitQuantity(product, quantity);
 
   final Product product;
   double _quantity;
   double? _amount;
+  double? _requestedAmount;
 
   double get quantity => _quantity;
 
-  /// الكمية ممكن تكون كسر من الوحدة (نص كيلو، 15 بيضة من كرتونة)، وبتتقرّب لرقمين عشريين.
+  /// الكمية ممكن تكون كسر من الوحدة لو الصنف بيتباع بالوزن (نص كيلو)،
+  /// وأي صنف بيتباع بالقطعة الكمية بتتقص لعدد قطع صحيح (مفيش 3.75 بيضة).
   set quantity(double value) {
     _amount = null;
-    _quantity = roundQuantity(value);
+    _requestedAmount = null;
+    _quantity = _fitQuantity(product, value);
   }
 
-  /// لو باع بالمبلغ: المبلغ بيتسجل زي ما هو، والكمية بتتحسب من سعر الوحدة.
+  /// المبلغ اللي اتحسب على السطر فعلاً.
   double? get amount => _amount;
 
+  /// المبلغ اللي المستخدم كتبه، قبل ما يتقصّر على عدد قطع كامل.
+  double? get requestedAmount => _requestedAmount;
+
+  /// لو باع بالمبلغ: للأصناف اللي بالوزن المبلغ بيتسجل زي ما هو والكمية بتتحسب منه.
+  /// للأصناف اللي بالقطعة بناخد أكبر عدد قطع كامل جوّه المبلغ، والباقي مبيتحسبش.
   set amount(double? value) {
     if (value == null) {
       _amount = null;
+      _requestedAmount = null;
       return;
     }
+    if (product.price <= 0) {
+      _amount = roundMoney(value);
+      _requestedAmount = null;
+      return;
+    }
+    if (product.wholeUnitsOnly) {
+      final int pieces = (value / product.price + 1e-9).floor();
+      _requestedAmount = roundMoney(value);
+      _quantity = pieces.toDouble();
+      _amount = roundMoney(pieces * product.price);
+      return;
+    }
+    _requestedAmount = null;
     _amount = roundMoney(value);
-    if (product.price > 0) _quantity = roundQuantity(_amount! / product.price);
+    _quantity = roundQuantity(_amount! / product.price);
   }
 
   double get total => _amount ?? roundMoney(product.price * _quantity);
+}
+
+double _fitQuantity(Product product, double value) {
+  if (value <= 0) return 0;
+  return product.wholeUnitsOnly ? value.floorToDouble() : roundQuantity(value);
 }

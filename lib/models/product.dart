@@ -1,3 +1,5 @@
+import '../util/format.dart';
+
 double _asDouble(Object? value) {
   if (value is num) return value.toDouble();
   if (value is String) return double.tryParse(value) ?? 0;
@@ -21,9 +23,11 @@ class Product {
     required this.price,
     required this.quantity,
     this.imageFileName,
+    bool? wholeUnitsOnly,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : createdAt = createdAt ?? DateTime.now(),
+  })  : wholeUnitsOnly = wholeUnitsOnly ?? !unitAllowsFractions(unit),
+        createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now();
 
   final String id;
@@ -33,6 +37,9 @@ class Product {
   double price;
   double quantity;
   String? imageFileName;
+
+  /// الصنف بيتباع بالقطعة الكاملة بس (بيضة، علبة) مفيش كسور في الكمية.
+  bool wholeUnitsOnly;
   final DateTime createdAt;
   DateTime updatedAt;
 
@@ -51,6 +58,7 @@ class Product {
         'price': price,
         'quantity': quantity,
         'imageFileName': imageFileName,
+        'wholeUnitsOnly': wholeUnitsOnly,
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
       };
@@ -65,6 +73,7 @@ class Product {
         imageFileName: (json['imageFileName'] == null || json['imageFileName'].toString().isEmpty)
             ? null
             : json['imageFileName'].toString(),
+        wholeUnitsOnly: json['wholeUnitsOnly'] is bool ? json['wholeUnitsOnly'] as bool : null,
         createdAt: _asDate(json['createdAt']),
         updatedAt: _asDate(json['updatedAt']),
       );
