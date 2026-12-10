@@ -1,43 +1,35 @@
+<img src="assets/icon/app_icon.png" width="88" align="right" alt="الدار">
+
 # الدار — برنامج بيع المحل
 
-برنامج محل على ويندوز (Flutter Desktop) لإدارة الأصناف والأسعار وتسجيل المبيعات.
-عربي بالكامل، من اليمين للشمال، وكل البيانات محفوظة على الجهاز نفسه بدون إنترنت وبدون سيرفر.
+برنامج كاشير للمحل على ويندوز: تسجيل الأصناف والأسعار والكميات، تسجيل كل بيعة، وتقارير يومية.
+عربي بالكامل (من اليمين للشمال)، وكل البيانات بتتحفظ على الجهاز نفسه بدون إنترنت وبدون حساب.
 
-## اللي بيعمله
+[تحميل آخر إصدار](https://github.com/123marwan/shop-pos/releases/latest) — نزّل `الدار-windows.zip`، فك الضغط، وشغّل `الدار.exe`.
 
-- **الأصناف**: إضافة وتعديل صنف (اسم، نوع، وحدة بيع، سعر الوحدة بالجنيه، المتوفر في المخزن)،
-  صورة لكل صنف من جهازك، بحث وفلترة وتجميع حسب النوع.
-- **البيع**: اختيار الأصناف من شبكة فيها صورة كل صنف، فاتورة على الجانب، تعديل الكميات، إتمام البيع
-  وتسجيله في سجل المبيعات.
-- **التقارير**: اختيار الفترة (اليوم، آخر ٧ أيام، آخر ٣٠ يوم، أو تواريخ مخصصة)، إجمالي المبيعات
-  وعدد الفواتير والوحدات ومتوسط الفاتورة، وإجماليات لكل يوم ولكل نوع ولكل صنف، وقائمة الفواتير بتفاصيلها.
-- سجل المبيعات يُضاف إليه فقط ولا يمكن حذفه من داخل البرنامج.
+![شاشة البيع](docs/screenshot-sales.png)
 
-## تشغيل
+## المميزات
 
-نزّل ملف `shop-pos-windows-x64.zip` من صفحة الإصدارات (Releases)، فك الضغط في أي فولدر،
-وشغّل `shop_pos.exe`.
+- أصناف بأنواع ووحدات (كيلو، بيضة، علبة) وسعر للوحدة وكمية متاحة، ومعاها صورة لكل صنف.
+- شاشة بيع بضغطة واحدة، تعديل الكمية أو البيع بمبلغ (مثلاً 20 ج.م عسل بسعر 60 ج.م/كجم = 0.333 كجم).
+- تقارير بالفترة اللي تختارها: إجمالي المبيعات، ولكل يوم ولكل نوع ولكل صنف.
+- سجل المبيعات للإضافة فقط، مفيش حذف من داخل البرنامج.
 
-البيانات (الأصناف، المبيعات، صور الأصناف) بتتحفظ في:
+![شاشة الأصناف](docs/screenshot-products.png)
 
-```
-%LOCALAPPDATA%\dev.marwankhaled\shop_pos
-```
+## English
 
-## اسم المحل والأيقونة
+Al Dar is a Windows point-of-sale app for a small shop. It keeps products with types, units, prices
+and stock, records every sale locally, and shows daily reports. Arabic-first (right to left), fully offline.
 
-- الاسم في مكان واحد: `lib/branding.dart` (`kShopName`).
-- بعد تغيير الاسم شغّل `python tool/set_shop_name.py` علشان عنوان نافذة ويندوز يتحدّث.
-- الأيقونة تتولّد من `assets/icon/logo_source.jpg` بالأمر `python tool/make_icon.py`
-  (محتاج `pip install pillow`)، وبتكتب `assets/icon/app_icon.png` و
-  `windows/runner/resources/app_icon.ico`.
+**Download:** [latest release](https://github.com/123marwan/shop-pos/releases/latest) — unzip `الدار-windows.zip`
+and run `الدار.exe`. Data is stored in `%LOCALAPPDATA%\dev.marwankhaled\shop_pos`.
 
-## بناء الإصدار
+The build is not code-signed, so Windows SmartScreen may warn the first time: choose "More info", then "Run anyway".
 
-البناء بيتم تلقائياً على GitHub Actions (`.github/workflows/build-windows.yml`) مع كل push على
-`main`: تثبيت Flutter، `flutter analyze`، `flutter test`، `flutter build windows --release`،
-ثم رفع `shop-pos-windows-x64.zip` على الإصدار اللي رقمه في `pubspec.yaml`.
+## Development
 
-## ملاحظة عن ويندوز
-
-الملف مش موقّع رقمياً، فممكن SmartScreen يظهر تحذير أول مرة. اضغط "More info" ثم "Run anyway".
+Flutter desktop app. `flutter run -d windows` to run it, `flutter test` for the tests.
+The shop name lives in one place: `lib/branding.dart` (`kShopName`).
+Windows builds are produced by GitHub Actions (`.github/workflows/build-windows.yml`) on every push to `main`.
