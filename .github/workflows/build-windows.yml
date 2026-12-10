@@ -63,10 +63,9 @@ jobs:
           $sourceExe = [System.IO.Path]::Combine($stage, 'shop_pos.exe')
           if (-not [System.IO.File]::Exists($sourceExe)) { throw 'shop_pos.exe not found in the build output' }
           [System.IO.File]::Move($sourceExe, [System.IO.Path]::Combine($stage, "$env:SHOP_NAME.exe"))
-          # GitHub strips non-ASCII characters from release asset names, so the
-          # download file uses an ASCII slug (al-dar) while the exe inside keeps
-          # the Arabic shop name from lib/branding.dart.
-          $zipName = "al-dar-windows.zip"
+          # GitHub keeps the Arabic name as the asset's display name and slug-strips
+          # it in the download URL, so the file is named after the shop.
+          $zipName = "$env:SHOP_NAME-windows.zip"
           $zipPath = [System.IO.Path]::Combine($env:GITHUB_WORKSPACE, $zipName)
           [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false, [System.Text.Encoding]::UTF8)
           if (-not [System.IO.File]::Exists($zipPath)) { throw "zip was not created at $zipPath" }
@@ -91,4 +90,4 @@ jobs:
             نسخة ويندوز (64-bit) من برنامج ${{ steps.meta.outputs.name }}.
 
             للتشغيل: فك ضغط الملف، وبعدين افتح `${{ steps.meta.outputs.name }}.exe`.
-          files: al-dar-windows.zip
+          files: ${{ steps.package.outputs.zip }}
